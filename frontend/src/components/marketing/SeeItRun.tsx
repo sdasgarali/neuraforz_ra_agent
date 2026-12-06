@@ -1,4 +1,5 @@
 import ZoomableShot, { type Callout } from './ZoomableShot'
+import PhoneMore from './PhoneMore'
 
 /**
  * Product proof — the real app, not a mockup.
@@ -76,6 +77,52 @@ const STEPS: Step[] = [
   },
 ]
 
+/** Steps shown before the "See step 3" button on phones. */
+const PHONE_STEPS = 2
+
+/** One step: text and callout list beside the screenshot; desktop alternates sides. */
+function StepRow({ s, i }: { s: Step; i: number }) {
+  const flip = i % 2 === 1
+  return (
+    <li
+      className={`grid grid-cols-1 items-center gap-5 md:gap-8 lg:gap-12 ${
+        flip
+          ? 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,0.75fr)]'
+          : 'lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.6fr)]'
+      }`}
+    >
+      <div className={`min-w-0 ${flip ? 'lg:order-2' : ''}`}>
+        <span className="text-[12px] font-bold tabular-nums text-brand">{s.n}</span>
+        <h3 className="mt-2 text-[20px] font-bold leading-snug tracking-tight text-ink">{s.title}</h3>
+        <p className="mt-3 hidden max-w-[44ch] text-[15px] leading-relaxed text-ink-700 md:block">{s.body}</p>
+        <ol className="mt-4 space-y-2 md:mt-5 md:space-y-2.5">
+          {s.callouts.map((c, k) => (
+            <li key={k} className="flex gap-3 text-[14px] leading-snug text-ink-700">
+              <span
+                aria-hidden
+                className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[11px] font-bold text-white"
+              >
+                {k + 1}
+              </span>
+              {c.text}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <figure className={`min-w-0 ${flip ? 'lg:order-1' : ''}`}>
+        <ZoomableShot
+          name={s.name}
+          width={s.width}
+          height={s.height}
+          fullHeight={s.fullHeight}
+          alt={s.alt}
+          callouts={s.callouts}
+        />
+      </figure>
+    </li>
+  )
+}
+
 export default function SeeItRun() {
   return (
     <section id="see-it-run" className="border-t border-paper-200 bg-paper px-6 py-14 md:py-20 lg:py-24">
@@ -90,49 +137,18 @@ export default function SeeItRun() {
         </div>
 
         <ol className="mt-8 space-y-12 md:mt-12 md:space-y-16 lg:space-y-20">
-          {STEPS.map((s, i) => {
-            const flip = i % 2 === 1
-            return (
-              <li
-                key={s.n}
-                className={`grid grid-cols-1 items-center gap-5 md:gap-8 lg:gap-12 ${
-                  flip
-                    ? 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,0.75fr)]'
-                    : 'lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.6fr)]'
-                }`}
-              >
-                <div className={`min-w-0 ${flip ? 'lg:order-2' : ''}`}>
-                  <span className="text-[12px] font-bold tabular-nums text-brand">{s.n}</span>
-                  <h3 className="mt-2 text-[20px] font-bold leading-snug tracking-tight text-ink">{s.title}</h3>
-                  <p className="mt-3 hidden max-w-[44ch] text-[15px] leading-relaxed text-ink-700 md:block">{s.body}</p>
-                  <ol className="mt-4 space-y-2 md:mt-5 md:space-y-2.5">
-                    {s.callouts.map((c, k) => (
-                      <li key={k} className="flex gap-3 text-[14px] leading-snug text-ink-700">
-                        <span
-                          aria-hidden
-                          className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[11px] font-bold text-white"
-                        >
-                          {k + 1}
-                        </span>
-                        {c.text}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-                <figure className={`min-w-0 ${flip ? 'lg:order-1' : ''}`}>
-                  <ZoomableShot
-                    name={s.name}
-                    width={s.width}
-                    height={s.height}
-                    fullHeight={s.fullHeight}
-                    alt={s.alt}
-                    callouts={s.callouts}
-                  />
-                </figure>
-              </li>
-            )
-          })}
+          {STEPS.slice(0, PHONE_STEPS).map((s, i) => (
+            <StepRow key={s.n} s={s} i={i} />
+          ))}
         </ol>
+        {/* Phones: step 3 behind a button (owner request 2026-12-06: shorter page). */}
+        <PhoneMore label={`See step ${PHONE_STEPS + 1}: ${STEPS[PHONE_STEPS].title.toLowerCase()}`} className="mt-12 md:mt-16 lg:mt-20">
+          <ol start={PHONE_STEPS + 1} className="space-y-12 md:space-y-16 lg:space-y-20">
+            {STEPS.slice(PHONE_STEPS).map((s, i) => (
+              <StepRow key={s.n} s={s} i={i + PHONE_STEPS} />
+            ))}
+          </ol>
+        </PhoneMore>
       </div>
     </section>
   )

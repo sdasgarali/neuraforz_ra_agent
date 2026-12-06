@@ -1,3 +1,4 @@
+import PhoneMore from './PhoneMore'
 import Link from 'next/link'
 
 /**
@@ -20,6 +21,9 @@ interface Check {
   what: string
 }
 
+/** Checks listed before "See all" on phones. */
+const PHONE_CHECKS = 5
+
 const CHECKS: Check[] = [
   { n: '01', name: 'Contact status', code: 'UNSUBSCRIBED · INACTIVE', what: 'Opted out, or marked inactive after a hard bounce.' },
   { n: '02', name: 'Suppression', code: 'SUPPRESSED', what: 'On the tenant suppression list, by address or whole domain.' },
@@ -32,6 +36,28 @@ const CHECKS: Check[] = [
   { n: '09', name: 'Domain throttle', code: 'DOMAIN_THROTTLE', what: 'Daily ceiling for this recipient domain is spent.' },
   { n: '10', name: 'Agent policy', code: 'AI_BLOCKED', what: 'Policy engine vetoed the content or the recipient.' },
 ]
+
+function CheckRow({ c }: { c: Check }) {
+  return (
+    <li
+      className="group grid grid-cols-[2.25rem_1fr] items-start gap-x-3 border-b border-white/10 py-3 transition-colors md:py-3.5 duration-150 hover:bg-white/[0.04]"
+    >
+      <span className="pt-0.5 text-[12px] font-bold tabular-nums text-brand-200">{c.n}</span>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h4 className="text-[15px] font-bold tracking-tight text-white">{c.name}</h4>
+          {/* Salmon #FFB3A0: 11:1 on navy-900 (AA needs 4.5:1 at 11px) */}
+          <code className="break-all font-mono text-[11px] font-medium text-[#FFB3A0]">
+            {c.code}
+          </code>
+        </div>
+        <p className="mt-1 hidden max-w-[52ch] text-[13.5px] leading-relaxed text-white/75 md:block">
+          {c.what}
+        </p>
+      </div>
+    </li>
+  )
+}
 
 export default function FeatureShowcase() {
   return (
@@ -87,27 +113,18 @@ export default function FeatureShowcase() {
           </div>
 
           <ol className="mt-1">
-            {CHECKS.map((c) => (
-              <li
-                key={c.n}
-                className="group grid grid-cols-[2.25rem_1fr] items-start gap-x-3 border-b border-white/10 py-3 transition-colors md:py-3.5 duration-150 hover:bg-white/[0.04]"
-              >
-                <span className="pt-0.5 text-[12px] font-bold tabular-nums text-brand-200">{c.n}</span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h4 className="text-[15px] font-bold tracking-tight text-white">{c.name}</h4>
-                    {/* Salmon #FFB3A0: 11:1 on navy-900 (AA needs 4.5:1 at 11px) */}
-                    <code className="break-all font-mono text-[11px] font-medium text-[#FFB3A0]">
-                      {c.code}
-                    </code>
-                  </div>
-                  <p className="mt-1 hidden max-w-[52ch] text-[13.5px] leading-relaxed text-white/75 md:block">
-                    {c.what}
-                  </p>
-                </div>
-              </li>
+            {CHECKS.slice(0, PHONE_CHECKS).map((c) => (
+              <CheckRow key={c.n} c={c} />
             ))}
           </ol>
+          {/* Phones: the rest behind a button (owner request 2026-12-06: shorter page). */}
+          <PhoneMore label={`See all ${CHECKS.length} checks`} tone="dark">
+            <ol start={PHONE_CHECKS + 1}>
+            {CHECKS.slice(PHONE_CHECKS).map((c) => (
+              <CheckRow key={c.n} c={c} />
+            ))}
+            </ol>
+          </PhoneMore>
 
           <p className="mt-4 text-[12px] leading-relaxed text-white/75">
             Replies and flagged test contacts skip checks 04&ndash;08 by design; everything else
