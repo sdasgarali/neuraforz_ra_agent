@@ -9,7 +9,7 @@ Zero cost, zero dependencies beyond stdlib.
 import re
 import structlog
 import xml.etree.ElementTree as ET
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from urllib.request import urlopen, Request
 from urllib.parse import quote_plus
 from urllib.error import URLError
@@ -50,38 +50,152 @@ NEWS_QUERIES: Dict[str, List[Dict[str, str]]] = {
 GOOGLE_NEWS_RSS_URL = "https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
 
 
-def _extract_company_name(title: str) -> Optional[str]:
-    """Extract company name from news headline using heuristics.
+# Words that may sit inside a company name between capitalised words.
+_NAME_CONNECTORS = {"&", "of", "and", "de", "du", "der", "la", "le", "von", "van", "y", "+", "bin", "ibn", "al", "el"}
 
-    Patterns matched:
-    - "Company Name announces..."
-    - "Company Name launches..."
-    - "Company Name to expand..."
-    - Quoted names: "Company Name" in headline
+# Lowercase nouns that describe the company instead of naming it:
+# "Egyptian logistics startup Trella", "Cybersecurity unicorn Aikido Security".
+_DESCRIPTORS = {
+    "startup", "start-up", "startups", "giant", "unicorn", "firm", "company", "platform", "maker",
+    "provider", "group", "retailer", "brand", "chain", "operator", "developer", "lender", "bank",
+    "insurer", "fintech", "scaleup", "scale-up", "manufacturer", "supplier", "distributor",
+    "agency", "studio", "network", "marketplace", "carrier", "producer", "specialist", "leader",
+    "player", "outfit", "subsidiary", "owner", "co", "corp",
+}
+
+# Verbs that end the subject; a descriptor after one belongs to the object.
+_VERB = re.compile(
+    r"^(?:acquir|buy|bought|back|invest|partner|join|sign|hire|launch|announc|unveil|merg|team|"
+    r"tap|select|pick|land|win|won|sell|sold|take|took|lead|led|fund|rais|secur|expand|open|"
+    r"complet|introduc|appoint|name|is|are|was|were|to|has|have|had|will|plans|says|said|gets|"
+    r"got|wins|debuts|rolls|reveals|adds|enters|files|forms|closes|nabs|bags|inks|seals)"
+)
+
+# Capitalised verbs that end a name in Title Case headlines ("Acme Raises $5M").
+_TITLE_VERB = re.compile(
+    r"^(?:Joins?|Launch(?:es)?|Announces?|Acquires?|Raises?|Opens?|Expands?|Unveils?|Secures?|"
+    r"Partners?|Completes?|Signs?|Hires?|Names?|Appoints?|Wins?|Closes?|Lands?|Debuts?|Rolls|"
+    r"Reveals?|Introduces?|Celebrates?|To|Is|Are|Will|Plans?|Selects?|Taps?|Adds?|Enters?)$"
+)
+
+# A lowercase public-body word right after the subject: "Senegal ministry and …".
+_PUBLIC_AFTER = {"ministry", "government", "province", "county", "council", "police", "state", "city", "municipality", "minister", "lawmakers", "officials", "regulator"}
+
+# Headline openers that are never a company.
+_SKIP_FIRST = {
+    "The", "A", "An", "New", "How", "Why", "What", "When", "Where", "Who", "This", "These", "That",
+    "Report", "Reports", "Here", "Inside", "Exclusive", "Watch", "Breaking", "Opinion", "Analysis",
+    "Update", "Live", "Video", "Podcast", "Interview", "Q&A", "Top", "Best", "Is", "Are", "Can",
+    "Will", "Should", "Does", "Do", "After", "Before", "As", "In", "On", "At", "For", "With", "From",
+    "Why", "Our", "Your", "Its", "Their", "His", "Her", "We", "They", "You", "I",
+}
+
+# Subjects that are public bodies or places, not prospects.
+_PUBLIC_BODY = re.compile(
+    r"\b(?:White House|Government|Ministry|Minister|Province|Provincial|Township|County|Council|"
+    r"Parliament|Senate|Congress|Department|Police|Court|Municipality|Borough|Commission|"
+    r"Authority|Agency of|State of|City of|Federal|Legislature)\b"
+)
+# A public-body action right after the subject: "Saskatchewan introduces legislation".
+_PUBLIC_ACTION = re.compile(r"^\s*(?:introduces?|passes|tables|proposes|enacts)\s+(?:new\s+)?(?:legislation|bill|law|regulations?)\b", re.I)
+
+
+def _is_name_token(tok: str) -> bool:
+    """Capitalised word, number, or brand-shaped token ("altM", "Ripik.ai", "eBay")."""
+    core = tok.strip("“”\"'‘’()[],:;!?")
+    if not core:
+        return False
+    if core[0].isupper() or core[0].isdigit():
+        return True
+    # lowercase-first brands: need an inner capital ("altM", "eBay") or a dotted domain ("ripik.ai")
+    return any(c.isupper() for c in core[1:]) or bool(re.match(r"^[a-z0-9]+\.[a-z]{2,}$", core))
+
+
+def _name_run(tokens: List[str], start: int) -> Tuple[List[str], int]:
+    """Longest run of name tokens from `start` (connectors only between name tokens)."""
+    run: List[str] = []
+    i = start
+    while i < len(tokens):
+        tok = tokens[i]
+        # Title Case headlines capitalise the verb too: "Hecto Group Joins …".
+        if run and _TITLE_VERB.match(tok.strip(",:")):
+            break
+        if _is_name_token(tok):
+            run.append(tok)
+            i += 1
+        elif tok.lower() in _NAME_CONNECTORS and run and i + 1 < len(tokens) and _is_name_token(tokens[i + 1]):
+            run.append(tok)
+            i += 1
+        else:
+            break
+    return run, i
+
+
+def _clean_name(words: List[str]) -> Optional[str]:
+    name = " ".join(words).strip(" “”\"'‘’,:;-")
+    name = re.sub(r"(?:'s|’s)$", "", name).strip()
+    if not (2 <= len(name) <= 60) or len(words) > 6:
+        return None
+    if words[0].strip("“”\"'‘’") in _SKIP_FIRST:
+        return None
+    if _PUBLIC_BODY.search(name):
+        return None
+    return name
+
+
+def _extract_company_name(title: str) -> Optional[str]:
+    """Company name from a news headline, or None when the headline names none.
+
+    Rewritten 2026-12-06 (CR-003 follow-up): the regex version captured greedily and
+    matched verbs inside words ("BBC launches partner|ship" -> "BBC launches"), and
+    44% of 228 real prod headlines came out as fragments like "Shipping giant to".
+
+    Rules, in order:
+    1. Drop the " - Publisher" suffix Google News appends.
+    2. The leading run of name tokens (capitalised / brand-shaped, joined by & of …)
+       is the subject; it must be followed by an ordinary lowercase word or the end.
+    3. Descriptor phrases are peeled off: "Israeli venture capital firm Team8" ->
+       "Team8". A descriptor with no name after it ("Shipping giant to …",
+       "Birmingham startup raises …") names no company -> None.
+    4. Public bodies and places are not prospects ("White House", "Province …",
+       "Saskatchewan introduces legislation …") -> None.
     """
     if not title:
         return None
+    # 1. publisher suffix (the last " - "), and odd spacing
+    text = re.sub(r"\s+", " ", title).strip()
+    if " - " in text:
+        text = text.rsplit(" - ", 1)[0].strip(" -")
+    tokens = text.split(" ")
+    if not tokens:
+        return None
 
-    # Try quoted company name first
-    quoted = re.findall(r'"([^"]{2,50})"', title)
-    if quoted:
-        return quoted[0]
+    run, i = _name_run(tokens, 0)
+    rest = " ".join(tokens[i:])
 
-    # Try "X announces/launches/expands/acquires/partners"
-    patterns = [
-        r'^([A-Z][A-Za-z0-9\s&\.\-]{2,40})\s+(?:announces?|launches?|expands?|acquires?|partners?|unveils?|opens?|raises?|secures?|completes?)',
-        r'^([A-Z][A-Za-z0-9\s&\.\-]{2,40})\s+(?:to\s+(?:launch|expand|open|acquire|partner))',
-    ]
-    for pattern in patterns:
-        match = re.match(pattern, title)
-        if match:
-            name = match.group(1).strip()
-            # Filter out common false positives
-            skip_words = {"The", "A", "New", "How", "Why", "What", "This", "Report"}
-            if name.split()[0] not in skip_words:
-                return name
+    if not run:
+        # 3. starts lowercase: "logistics startup Trella raises …" style is rare; give up
+        return None
 
-    return None
+    # 3. descriptor phrase right after the leading run: "Chicago data startup Ocient".
+    #    Only before any verb — "Apple buys AI startup X" is about Apple, not X.
+    for k, tok in enumerate(tokens[i:i + 5]):
+        word = tok.strip(",").lower()
+        if _is_name_token(tok) or not re.match(r"^[a-z][a-z\-]*$", word):
+            break  # reached a name or punctuation: no descriptor phrase
+        if _VERB.match(word):
+            break
+        if word in _DESCRIPTORS:
+            run2, _ = _name_run(tokens, i + k + 1)
+            return _clean_name(run2) if run2 else None
+
+    # 4. public body doing public-body things
+    if _PUBLIC_ACTION.match(rest):
+        return None
+    if i < len(tokens) and tokens[i].lower().strip(",") in _PUBLIC_AFTER:
+        return None
+
+    return _clean_name(run)
 
 
 class NewsSignalAdapter(LeadSourceAdapter):
