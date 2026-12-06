@@ -172,8 +172,8 @@ Branch `feature/landing-any-business`, commits `797fcd6`..`b06c121`. Not pushed.
 Screenshots live in `docs/landing/any-business-2026-12-06/out/` locally (gitignored `out/`, as in the polish pass); JSON and text evidence is committed.
 
 ### Findings / open
-1. **Mobile page is about 2,700 px longer** than after the polish pass: two new sections (cards ≈ 760 px as a swipe row, calculator ≈ 1,630 px). The ≤ 9,000 px budget no longer fits the brief; owner to set a new budget or pick sections to trim on phones.
-2. **News-signal company names are noisy** (existing code, also on prod): about 6 of 20 custom leads were headline fragments ("Shipping giant to", "Hellmann opens three new branches to"). Custom accounts depend on news alone, so a cleaner extractor is the highest-value follow-up.
+1. **Resolved 2026-12-06 (TSK-002, `68ecc6e`):** phone-only collapses cut 390 px from 11,579 to **10,154 px** (360: 10,475); nothing removed, desktop unchanged. Original finding: **Mobile page is about 2,700 px longer** than after the polish pass: two new sections (cards ≈ 760 px as a swipe row, calculator ≈ 1,630 px). The ≤ 9,000 px budget no longer fits the brief; owner to set a new budget or pick sections to trim on phones.
+2. **Resolved 2026-12-06 (DEF-003, `db188b1`):** token-scanner extractor; on the same 228 real headlines, fragments 101 → 0, 20 correctly dropped, ~1 in 6 kept names still a generic capitalised word. Existing prod leads keep their old names (not rewritten). Original finding: **News-signal company names are noisy** (existing code, also on prod): about 6 of 20 custom leads were headline fragments ("Shipping giant to", "Hellmann opens three new branches to"). Custom accounts depend on news alone, so a cleaner extractor is the highest-value follow-up.
 3. **The first scan uses credits:** RCM's first scan cost 59 of Free's 300 monthly credits. Intended (it's the free tier working), but worth knowing.
 4. **The dev-mode auto-verify** (no SMTP + DEBUG) skips `verify_user_email`, so no first scan runs locally. Prod always uses the real link.
 5. **Login labels have no `htmlFor`** (existing a11y gap on `/login`), found while scripting the e2e.
