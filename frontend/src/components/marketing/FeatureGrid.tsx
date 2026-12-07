@@ -13,7 +13,7 @@
  */
 import Link from 'next/link'
 
-const MOBILE_COUNT = 6
+const MOBILE_COUNT = 4
 
 interface Spec {
   name: string

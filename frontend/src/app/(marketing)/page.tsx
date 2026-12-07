@@ -10,6 +10,7 @@ import SeeItRun from '@/components/marketing/SeeItRun'
 import BuiltForYou from '@/components/marketing/BuiltForYou'
 import GrowthSection from '@/components/marketing/GrowthSection'
 import { OG_IMAGE } from '@/lib/og-image'
+import PhoneMore from '@/components/marketing/PhoneMore'
 
 export const metadata: Metadata = {
   alternates: { canonical: '/' },
@@ -70,6 +71,11 @@ function Integrations() {
           </p>
         </div>
 
+        <div className="min-w-0">
+        <p className="text-[15px] leading-relaxed text-ink-700 md:hidden">
+          {INTEGRATION_GROUPS.map((g) => g.role).join(', ')} — {new Set(INTEGRATION_GROUPS.flatMap((g) => g.names)).size} providers.
+        </p>
+        <PhoneMore label="See all providers" className="mt-4 md:mt-0">
         <dl className="min-w-0">
           {INTEGRATION_GROUPS.map((g) => (
             <div
@@ -91,6 +97,8 @@ function Integrations() {
             </div>
           ))}
         </dl>
+        </PhoneMore>
+        </div>
       </div>
     </section>
   )

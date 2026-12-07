@@ -32,12 +32,13 @@ const PAD = { top: 16, right: 84, bottom: 30, left: 52 }
 
 type NumericKey = keyof GrowthInputs
 
-const CONTROLS: { key: NumericKey; label: string; unit: (v: number) => string; help?: string }[] = [
+// `more`: behind "Adjust conversion rates" on phones (shorter page); always shown from md.
+const CONTROLS: { key: NumericKey; label: string; unit: (v: number) => string; help?: string; more?: boolean }[] = [
   { key: 'mailboxes', label: 'Mailboxes', unit: (v) => `${v}` },
   { key: 'replyRatePct', label: 'Reply rate', unit: (v) => `${v}%`, help: 'of emails sent' },
-  { key: 'meetingRatePct', label: 'Replies that book a meeting', unit: (v) => `${v}%` },
-  { key: 'closeRatePct', label: 'Meetings that become a deal', unit: (v) => `${v}%` },
-  { key: 'salesCycleWeeks', label: 'Sales cycle', unit: (v) => `${v} wk`, help: 'first meeting to signed deal' },
+  { key: 'meetingRatePct', label: 'Replies that book a meeting', unit: (v) => `${v}%`, more: true },
+  { key: 'closeRatePct', label: 'Meetings that become a deal', unit: (v) => `${v}%`, more: true },
+  { key: 'salesCycleWeeks', label: 'Sales cycle', unit: (v) => `${v} wk`, help: 'first meeting to signed deal', more: true },
 ]
 
 /** Clean ticks: a 1/2/2.5/5 x 10^k step, about five intervals, top tick >= max. */
@@ -67,6 +68,7 @@ function tick(v: number): string {
 export default function GrowthCalculator() {
   const [inputs, setInputs] = useState<GrowthInputs>(DEFAULT_INPUTS)
   const [hover, setHover] = useState<number | null>(null) // week index
+  const [moreOpen, setMoreOpen] = useState(false) // phones: conversion-rate sliders
   const svgRef = useRef<SVGSVGElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(640)
@@ -145,7 +147,7 @@ export default function GrowthCalculator() {
           const lim = INPUT_LIMITS[c.key]
           const id = `${uid}-${c.key}`
           return (
-            <div key={c.key}>
+            <div key={c.key} className={c.more && !moreOpen ? 'hidden md:block' : undefined}>
               <div className="flex items-baseline justify-between gap-3">
                 <label htmlFor={id} className="text-[14px] font-semibold text-ink">
                   {c.label}
@@ -169,6 +171,18 @@ export default function GrowthCalculator() {
             </div>
           )
         })}
+        {!moreOpen && (
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-expanded={false}
+            className="block min-h-[44px] text-left text-[14px] font-semibold text-brand underline decoration-brand/40 underline-offset-4 md:hidden"
+          >
+            Adjust conversion rates ({inputs.meetingRatePct}% meetings · {inputs.closeRatePct}% deals ·{' '}
+            {inputs.salesCycleWeeks} wk cycle)
+            <span aria-hidden> &darr;</span>
+          </button>
+        )}
         <div>
           <label htmlFor={`${uid}-deal`} className="text-[14px] font-semibold text-ink">
             Average deal value <span className="font-normal text-ink-500">(USD, first year)</span>
